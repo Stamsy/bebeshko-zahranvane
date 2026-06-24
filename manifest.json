@@ -2,15 +2,27 @@
   "name": "Бебешко Захранване",
   "short_name": "Бебе Захр.",
   "description": "Умен дневник за захранване на бебе — хранителни планове, въвеждане на храни и дневник за реакции",
+  "id": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#fdf2f8",
   "theme_color": "#f472b6",
   "orientation": "portrait",
-  "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
-  ],
   "categories": ["health", "lifestyle"],
-  "lang": "bg"
+  "lang": "bg",
+  "screenshots": [
+    {
+      "src": "image-app.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Начален екран на Бебешко Захранване"
+    }
+  ],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }
