@@ -1251,14 +1251,19 @@ function selectGender(g) {
   document.getElementById('genderBoy').className = 'gender-btn' + (g==='boy' ? ' active-boy' : '');
   document.getElementById('babyNameInput').placeholder = g === 'girl' ? 'напр. Мария, Биляна...' : 'напр. Самуил, Преслав...';
   applyTheme(g);
+  const activeClass = g === 'boy' ? ' active-boy' : ' active-girl';
+  document.getElementById('feedBreast').className = 'gender-btn' + (setupFeedingType === 'breast' ? activeClass : '');
+  document.getElementById('feedFormula').className = 'gender-btn' + (setupFeedingType === 'formula' ? activeClass : '');
 }
 
 function selectFeedingType(type, btnBreastId, btnFormulaId) {
-  if (btnBreastId.startsWith('add')) addFeedingType = type;
-  else if (btnBreastId.startsWith('edit')) editFeedingType = type;
-  else setupFeedingType = type;
-  document.getElementById(btnBreastId).className = 'gender-btn' + (type === 'breast' ? ' active-girl' : '');
-  document.getElementById(btnFormulaId).className = 'gender-btn' + (type === 'formula' ? ' active-girl' : '');
+  let gender = 'girl';
+  if (btnBreastId.startsWith('add')) { addFeedingType = type; gender = addGender; }
+  else if (btnBreastId.startsWith('edit')) { editFeedingType = type; gender = editGender; }
+  else { setupFeedingType = type; gender = setupGender; }
+  const activeClass = gender === 'boy' ? ' active-boy' : ' active-girl';
+  document.getElementById(btnBreastId).className = 'gender-btn' + (type === 'breast' ? activeClass : '');
+  document.getElementById(btnFormulaId).className = 'gender-btn' + (type === 'formula' ? activeClass : '');
 }
 
 function saveBaby() {
@@ -1294,6 +1299,9 @@ function selectAddGender(g) {
   document.getElementById('addGenderGirl').className = 'gender-btn' + (g==='girl' ? ' active-girl' : '');
   document.getElementById('addGenderBoy').className = 'gender-btn' + (g==='boy' ? ' active-boy' : '');
   document.getElementById('addBabyName').placeholder = g === 'girl' ? 'напр. Мария, Биляна...' : 'напр. Самуил, Преслав...';
+  const activeClass = g === 'boy' ? ' active-boy' : ' active-girl';
+  document.getElementById('addFeedBreast').className = 'gender-btn' + (addFeedingType === 'breast' ? activeClass : '');
+  document.getElementById('addFeedFormula').className = 'gender-btn' + (addFeedingType === 'formula' ? activeClass : '');
 }
 function saveNewBaby() {
   const name = document.getElementById('addBabyName').value.trim();
@@ -1325,8 +1333,9 @@ function openEditBaby(id) {
   document.getElementById('editBabyBirth').max = new Date().toISOString().slice(0,10);
   document.getElementById('editGenderGirl').className = 'gender-btn' + (editGender==='girl' ? ' active-girl' : '');
   document.getElementById('editGenderBoy').className = 'gender-btn' + (editGender==='boy' ? ' active-boy' : '');
-  document.getElementById('editFeedBreast').className = 'gender-btn' + (editFeedingType==='breast' ? ' active-girl' : '');
-  document.getElementById('editFeedFormula').className = 'gender-btn' + (editFeedingType==='formula' ? ' active-girl' : '');
+  const editFeedActiveClass = editGender === 'boy' ? ' active-boy' : ' active-girl';
+  document.getElementById('editFeedBreast').className = 'gender-btn' + (editFeedingType==='breast' ? editFeedActiveClass : '');
+  document.getElementById('editFeedFormula').className = 'gender-btn' + (editFeedingType==='formula' ? editFeedActiveClass : '');
   document.getElementById('editBabyOverlay').classList.add('open');
 }
 function closeEditBaby() { document.getElementById('editBabyOverlay').classList.remove('open'); }
@@ -1336,6 +1345,9 @@ function selectEditGender(g) {
   document.getElementById('editGenderGirl').className = 'gender-btn' + (g==='girl' ? ' active-girl' : '');
   document.getElementById('editGenderBoy').className = 'gender-btn' + (g==='boy' ? ' active-boy' : '');
   document.getElementById('editBabyName').placeholder = g === 'girl' ? 'напр. Мария, Биляна...' : 'напр. Самуил, Преслав...';
+  const activeClass = g === 'boy' ? ' active-boy' : ' active-girl';
+  document.getElementById('editFeedBreast').className = 'gender-btn' + (editFeedingType === 'breast' ? activeClass : '');
+  document.getElementById('editFeedFormula').className = 'gender-btn' + (editFeedingType === 'formula' ? activeClass : '');
 }
 
 function saveEditBaby() {
