@@ -2,9 +2,7 @@
   "relation": ["delegate_permission/common.handle_all_urls"],
   "target": {
     "namespace": "android_app",
-    "package_name": "bg.parva-lazhichka.app",
-    "sha256_cert_fingerprints": [
-      "REPLACE_WITH_SHA256_FROM_PWABUILDER"
-    ]
+    "package_name": "bg.parva.lazhichka.app",
+    "sha256_cert_fingerprints": ["99:96:D1:90:91:9F:E0:C9:05:5F:8B:0B:E2:34:DE:EC:60:94:97:51:E0:BF:09:81:C8:C0:2D:A9:42:66:71:C4"]
   }
 }]
