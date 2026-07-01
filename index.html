@@ -671,7 +671,7 @@
         <div class="reaction-options">
           <div class="reaction-opt selected" data-val="ok" onclick="selectReaction(this)">✅ Прие добре</div>
           <div class="reaction-opt" data-val="obrishe" onclick="selectReaction(this)">🔴 Обрив</div>
-          <div class="reaction-opt" data-val="diariya" onclick="selectReaction(this)">💧 Диария</div>
+          <div class="reaction-opt" data-val="diariya" onclick="selectReaction(this)">💧 Разстройство</div>
           <div class="reaction-opt" data-val="zapek" onclick="selectReaction(this)">🔶 Запек</div>
         </div>
       </div>
@@ -1995,7 +1995,7 @@ function renderDiary() {
     list.innerHTML = `<div class="empty-state"><div class="empty-state-emoji">📖</div><p>Дневникът е празен.<br>Добави реакция след въвеждане на нова храна.</p></div>`;
     return;
   }
-  const reactionLabels = { ok:'✅ Прие добре', obrishe:'🔴 Обрив', diariya:'💧 Диария', zapek:'🔶 Запек', other:'📝 Друго' };
+  const reactionLabels = { ok:'✅ Прие добре', obrishe:'🔴 Обрив', diariya:'💧 Разстройство', zapek:'🔶 Запек', other:'📝 Друго' };
   const reactionClass = { ok:'tag-ok', obrishe:'tag-obrishe', diariya:'tag-diariya', zapek:'tag-zapek', other:'tag-other' };
   list.innerHTML = diary.map(e => `
     <div class="diary-entry">
