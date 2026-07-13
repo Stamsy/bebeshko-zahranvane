@@ -501,7 +501,7 @@
         <div class="plan-save">Спестяваш €1.49</div>
       </div>
     </div>
-    <button class="paywall-cta" onclick="mockPurchase()">Абонирай се сега →</button>
+    <button class="paywall-cta" onclick="purchasePro()">Абонирай се сега →</button>
     <button class="paywall-skip" onclick="closePaywall()">Продължи безплатно</button>
   </div>
 </div>
@@ -2042,12 +2042,15 @@ const OWNER_CODE = 'stams2026bb';
 })();
 
 function isProUser() {
-  // Check for owner unlock (saves lifetime pro permanently)
   const params = new URLSearchParams(location.search);
   if (params.get('owner') === OWNER_CODE) {
     save('bb_pro', { lifetime: true });
   }
   if (params.get('test') === '1') return true;
+  // Check Play Billing cached verification (valid 48h offline)
+  const ts = parseInt(localStorage.getItem('bb_pro_ts') || '0');
+  if (ts > 0 && Date.now() - ts < 48 * 3600 * 1000) return true;
+  // Legacy localStorage fallback
   const pro = load('bb_pro', null);
   if (!pro) return false;
   if (pro.lifetime) return true;
@@ -2086,18 +2089,55 @@ function selectPlan(id) {
   document.getElementById('plan1y').classList.toggle('selected', id === '1y');
 }
 
-function mockPurchase() {
-  // За тест — реалното плащане ще мине през Google Play Billing
-  const months = selectedPlanId === '1y' ? 12 : 6;
-  const expiry = new Date();
-  expiry.setMonth(expiry.getMonth() + months);
-  save('bb_pro', { expiry: expiry.toISOString() });
-  closePaywall();
-  updateProUI();
-  if (paywallPendingScreen && paywallPendingBtn) {
-    switchScreen(paywallPendingScreen, paywallPendingBtn);
+// ── Google Play Billing ─────────────────────────────────────
+let _bbBilling = null;
+const _BB_SKUS = ['pro_6m', 'pro_1y'];
+
+async function initPlayBilling() {
+  if (!('getDigitalGoodsService' in window)) return;
+  try {
+    _bbBilling = await window.getDigitalGoodsService('https://play.google.com/billing');
+    const purchases = await _bbBilling.listPurchases();
+    if (purchases.some(p => _BB_SKUS.includes(p.itemId))) {
+      localStorage.setItem('bb_pro_ts', Date.now().toString());
+    } else {
+      localStorage.removeItem('bb_pro_ts');
+    }
+    updateProUI();
+  } catch (e) {}
+}
+
+async function purchasePro() {
+  if (!_bbBilling) {
+    alert('Плащането е достъпно само от Android приложението.');
+    return;
+  }
+  const sku = selectedPlanId === '1y' ? 'pro_1y' : 'pro_6m';
+  const btn = document.querySelector('.paywall-cta');
+  btn.textContent = 'Обработва се...';
+  btn.disabled = true;
+  try {
+    const req = new PaymentRequest(
+      [{ supportedMethods: 'https://play.google.com/billing', data: { sku } }],
+      { total: { label: 'Първа Лъжичка Pro', amount: { currency: 'EUR', value: '0' } } }
+    );
+    if (!await req.canMakePayment()) throw new Error('unavailable');
+    const resp = await req.show();
+    await _bbBilling.acknowledge(resp.details.token, 'repeating');
+    await resp.complete('success');
+    localStorage.setItem('bb_pro_ts', Date.now().toString());
+    closePaywall();
+    updateProUI();
+    if (paywallPendingScreen && paywallPendingBtn) {
+      switchScreen(paywallPendingScreen, paywallPendingBtn);
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError') alert('Грешка при плащането. Опитай отново.');
+    btn.textContent = 'Абонирай се сега →';
+    btn.disabled = false;
   }
 }
+// ────────────────────────────────────────────────────────────
 
 function updateProUI() {
   const isPro = isProUser();
@@ -2151,6 +2191,7 @@ function init() {
 }
 
 init();
+initPlayBilling();
 </script>
 
 <!-- PWA Service Worker -->

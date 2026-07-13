@@ -2,7 +2,7 @@
   "hosting": {
     "site": "zahranvanebg2026",
     "public": ".",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "firebase-debug.log"],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "firebase-debug.log", "**/*.aab", "**/*.apk", "**/*.zip", "**/*.keystore", "play-store-screenshots/**"],
     "headers": [
       {
         "source": "/sw.js",
