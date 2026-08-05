@@ -1,0 +1,20 @@
+# Firebase
+.firebase/
+
+# Credentials
+*.json
+!manifest.json
+
+# Build packages
+*.zip
+*.Zone.Identifier
+*.apk
+*.aab
+*.jpg
+*.jpeg
+*.png
+!icon-*.png
+
+# Windows
+*Zone.Identifier
+Първа*/

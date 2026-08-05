@@ -418,6 +418,10 @@
           </div>
         </div>
 
+        <div id="manageSubWrap" style="display:none; text-align:center; margin: 8px 0;">
+          <button onclick="manageSubscription()" style="background:transparent; border:1px solid #d1d5db; border-radius:10px; color:#6b7280; font-size:0.85rem; cursor:pointer; padding:8px 16px;">👑 Управление на абонамента</button>
+        </div>
+
         <div id="refProSection" style="position:relative;">
           <div style="filter: blur(3px); pointer-events:none; user-select:none;">
             <div class="ref-card">
@@ -502,6 +506,7 @@
       </div>
     </div>
     <button class="paywall-cta" onclick="purchasePro()">Абонирай се сега →</button>
+    <button id="restoreBtn" onclick="restorePurchases()" style="background:transparent;border:none;color:#6b7280;font-size:0.88rem;cursor:pointer;padding:6px;text-decoration:underline;width:100%;">Вече имам абонамент</button>
     <button class="paywall-skip" onclick="closePaywall()">Продължи безплатно</button>
   </div>
 </div>
@@ -2081,6 +2086,16 @@ function closePaywall() {
   document.getElementById('paywallOverlay').classList.remove('open');
   paywallPendingScreen = null;
   paywallPendingBtn = null;
+  updateManageSubBtn();
+}
+
+function manageSubscription() {
+  window.open('https://play.google.com/store/account/subscriptions?sku=pro_1y&package=bg.parva.lazhichka.app', '_blank');
+}
+
+function updateManageSubBtn() {
+  const wrap = document.getElementById('manageSubWrap');
+  if (wrap) wrap.style.display = isProUser() ? 'block' : 'none';
 }
 
 function selectPlan(id) {
@@ -2098,13 +2113,26 @@ async function initPlayBilling() {
   try {
     _bbBilling = await window.getDigitalGoodsService('https://play.google.com/billing');
     const purchases = await _bbBilling.listPurchases();
-    if (purchases.some(p => _BB_SKUS.includes(p.itemId))) {
+    const active = purchases.filter(p => _BB_SKUS.includes(p.itemId));
+    if (active.length > 0) {
+      for (const p of active) {
+        try { await _bbBilling.acknowledge(p.purchaseToken, 'repeating'); } catch (_) {}
+      }
       localStorage.setItem('bb_pro_ts', Date.now().toString());
+      closePaywall();
     } else {
       localStorage.removeItem('bb_pro_ts');
     }
     updateProUI();
   } catch (e) {}
+}
+
+async function restorePurchases() {
+  const btn = document.getElementById('restoreBtn');
+  if (btn) { btn.textContent = 'Проверява...'; btn.disabled = true; }
+  await initPlayBilling();
+  if (btn) { btn.textContent = 'Вече имам абонамент'; btn.disabled = false; }
+  if (!isPremium()) showToast('Не е намерен активен абонамент', 'error');
 }
 
 async function purchasePro() {
@@ -2165,6 +2193,8 @@ function updateProUI() {
       openAddBaby();
     }
   };
+
+  updateManageSubBtn();
 }
 
 // ============================================================
@@ -2191,6 +2221,7 @@ function init() {
 }
 
 init();
+updateManageSubBtn();
 initPlayBilling();
 </script>
 
