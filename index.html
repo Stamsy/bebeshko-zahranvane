@@ -2115,11 +2115,16 @@ async function initPlayBilling() {
     const purchases = await _bbBilling.listPurchases();
     const active = purchases.filter(p => _BB_SKUS.includes(p.itemId));
     if (active.length > 0) {
-      for (const p of active) {
-        try { await _bbBilling.acknowledge(p.purchaseToken, 'repeating'); } catch (_) {}
-      }
       localStorage.setItem('bb_pro_ts', Date.now().toString());
+      if (active[0].purchaseToken) localStorage.setItem('bb_pt', active[0].itemId + '|' + active[0].purchaseToken);
       closePaywall();
+      for (const p of active) {
+        fetch('https://fridgechef-ai.stamsrikova.workers.dev/acknowledge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ purchaseToken: p.purchaseToken, subscriptionId: p.itemId, packageName: 'bg.parva.lazhichka.app' })
+        }).catch(() => {});
+      }
     } else {
       localStorage.removeItem('bb_pro_ts');
     }
@@ -2151,9 +2156,14 @@ async function purchasePro() {
     );
     if (!await req.canMakePayment()) throw new Error('unavailable');
     const resp = await req.show();
-    await _bbBilling.acknowledge(resp.details.token, 'repeating');
     await resp.complete('success');
     localStorage.setItem('bb_pro_ts', Date.now().toString());
+    if (resp.details.token) localStorage.setItem('bb_pt', sku + '|' + resp.details.token);
+    fetch('https://fridgechef-ai.stamsrikova.workers.dev/acknowledge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ purchaseToken: resp.details.token, subscriptionId: sku, packageName: 'bg.parva.lazhichka.app' })
+    }).catch(() => {});
     closePaywall();
     updateProUI();
     if (paywallPendingScreen && paywallPendingBtn) {
