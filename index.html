@@ -505,8 +505,15 @@
         <div class="plan-save">Спестяваш €1.49</div>
       </div>
     </div>
-    <button class="paywall-cta" onclick="purchasePro()">Абонирай се сега →</button>
-    <button id="restoreBtn" onclick="restorePurchases()" style="background:transparent;border:none;color:#6b7280;font-size:0.88rem;cursor:pointer;padding:6px;text-decoration:underline;width:100%;">Вече имам абонамент</button>
+    <div id="paywallBuyWrap">
+      <button class="paywall-cta" onclick="purchasePro()">Абонирай се сега →</button>
+      <button id="restoreBtn" onclick="restorePurchases()" style="background:transparent;border:none;color:#6b7280;font-size:0.88rem;cursor:pointer;padding:6px;text-decoration:underline;width:100%;">Вече имам абонамент</button>
+    </div>
+    <div id="paywallProWrap" style="display:none; text-align:center;">
+      <div style="font-size:1.05rem; font-weight:700; color:#16a34a; margin-bottom:4px;">👑 Имаш активен Pro</div>
+      <div id="paywallPlanNow" style="font-size:0.85rem; color:#6b7280; margin-bottom:12px;"></div>
+      <button class="paywall-cta" onclick="manageSubscription()">Управление на абонамента</button>
+    </div>
     <button class="paywall-skip" onclick="closePaywall()">Продължи безплатно</button>
   </div>
 </div>
@@ -2079,6 +2086,16 @@ function tryOpenPro(screen, btn) {
 }
 
 function openPaywall() {
+  // An existing subscriber opening this must not be offered a second purchase.
+  const isPro = isProUser();
+  const plan = localStorage.getItem('bb_plan');
+  document.getElementById('paywallBuyWrap').style.display = isPro ? 'none' : 'block';
+  document.getElementById('paywallProWrap').style.display = isPro ? 'block' : 'none';
+  document.querySelector('.paywall-plans').style.display = isPro ? 'none' : '';
+  if (isPro) {
+    document.getElementById('paywallPlanNow').textContent =
+      plan === 'pro_1y' ? 'Текущ план: 1 година' : plan === 'pro_6m' ? 'Текущ план: 6 месеца' : '';
+  }
   document.getElementById('paywallOverlay').classList.add('open');
 }
 
@@ -2090,7 +2107,8 @@ function closePaywall() {
 }
 
 function manageSubscription() {
-  window.open('https://play.google.com/store/account/subscriptions?sku=pro_1y&package=bg.parva.lazhichka.app', '_blank');
+  // No sku in the URL — hardcoding one sent 6-month subscribers to the wrong plan's page.
+  window.open('https://play.google.com/store/account/subscriptions', '_blank');
 }
 
 function updateManageSubBtn() {
@@ -2116,6 +2134,7 @@ async function initPlayBilling() {
     const active = purchases.filter(p => _BB_SKUS.includes(p.itemId));
     if (active.length > 0) {
       localStorage.setItem('bb_pro_ts', Date.now().toString());
+      localStorage.setItem('bb_plan', active[0].itemId);
       if (active[0].purchaseToken) localStorage.setItem('bb_pt', active[0].itemId + '|' + active[0].purchaseToken);
       closePaywall();
       for (const p of active) {
@@ -2158,6 +2177,7 @@ async function purchasePro() {
     const resp = await req.show();
     await resp.complete('success');
     localStorage.setItem('bb_pro_ts', Date.now().toString());
+    localStorage.setItem('bb_plan', sku);
     if (resp.details.token) localStorage.setItem('bb_pt', sku + '|' + resp.details.token);
     fetch('https://fridgechef-ai.stamsrikova.workers.dev/acknowledge', {
       method: 'POST',
