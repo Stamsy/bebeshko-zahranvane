@@ -1,4 +1,4 @@
-const CACHE = 'parva-lazhichka-v4';
+const CACHE = 'parva-lazhichka-v5';
 const ASSETS = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', e => {
