@@ -1,8 +1,14 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "bg.parva.lazhichka.app",
-    "sha256_cert_fingerprints": ["99:96:D1:90:91:9F:E0:C9:05:5F:8B:0B:E2:34:DE:EC:60:94:97:51:E0:BF:09:81:C8:C0:2D:A9:42:66:71:C4"]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "bg.parva.lazhichka.app",
+      "sha256_cert_fingerprints": [
+        "F8:1D:65:71:5E:21:DF:BD:81:44:B7:F3:15:87:F6:CA:67:96:7D:E5:ED:73:3E:CE:46:C4:67:CC:55:98:13:46"
+      ]
+    }
   }
-}]
+]
