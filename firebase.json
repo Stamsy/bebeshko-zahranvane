@@ -2,15 +2,46 @@
   "hosting": {
     "site": "zahranvanebg2026",
     "public": ".",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "firebase-debug.log", "**/*.aab", "**/*.apk", "**/*.zip", "**/*.keystore", "play-store-screenshots/**"],
+    "ignore": [
+      "firebase.json",
+      "firebase-debug.log",
+      "**/.*",
+      ".git/**",
+      ".firebase/**",
+      ".claude/**",
+      ".vscode/**",
+      ".idea/**",
+      "**/node_modules/**",
+      "README.md",
+      "**/*.aab",
+      "**/*.apk",
+      "**/*.zip",
+      "**/*Zone.Identifier",
+      "play-store-screenshots/**",
+      "Първа*/**",
+      "**/*.keystore",
+      "**/signing-key-info.txt",
+      "**/*service-account*.json",
+      "**/*credentials*.json"
+    ],
     "headers": [
       {
         "source": "/sw.js",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       },
       {
         "source": "/.well-known/assetlinks.json",
-        "headers": [{ "key": "Content-Type", "value": "application/json" }]
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
       }
     ]
   }
