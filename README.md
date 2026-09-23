@@ -38,12 +38,16 @@ https://zahranvanebg2026.web.app
 | `bb_babies` | Профили на бебетата |
 | `bb_active_baby` | Кое бебе е избрано |
 | `bb_onboarding_done` | Минат ли е началният екран |
-| `bb_pro_ts` | Кога Pro статусът е потвърден за последно |
+| `bb_pro_until` | Реалната дата на изтичане на абонамента от Google (ms) |
+| `bb_pro_renew` | `1`, ако планът се подновява автоматично |
 | `bb_plan` | `pro_6m` или `pro_1y` |
 | `bb_pt` | `sku|purchaseToken` |
+| `bb_pro` | Owner/legacy достъп (`lifetime` или `expiry`), отделно от Play |
 
-`isProUser()` смята Pro за валиден до 48 часа след `bb_pro_ts`. Всяко стартиране
-опреснява печата през `initPlayBilling()`.
+`isProUser()` смята Pro за валиден до `bb_pro_until`. Ако датата е минала, но
+планът се подновява и проверката просто не е минала (офлайн, Play или Worker-ът
+не отговарят), остава валиден още 3 дни. Старият ключ `bb_pro_ts` се мигрира
+автоматично при първото стартиране.
 
 ## Service worker
 
@@ -129,12 +133,19 @@ Pro абонамент (`pro_6m`, `pro_1y`) през Google Play Billing.
   → Play таксува и връща purchaseToken
   → POST към Worker-а /acknowledge
   → Worker потвърждава пред androidpublisher API
-  → localStorage bb_pro_ts → Pro е отключен
+  → bb_pro_until = след 24 ч, докато не дойде истинската дата
+  → POST към Worker-а /subscription-status → bb_pro_until = expiryTime от Google
 ```
 
+При всяко стартиране `checkBilling()` пита Play (`listPurchases`) и после
+Worker-а (`/subscription-status`, т.е. `purchases.subscriptionsv2`). **Достъп се
+отнема само при изрично „не“ от Google.** Грешка, празен списък или недостъпен
+Worker не отнемат нищо. Пейуолът за дневника и за второ бебе изчаква тази
+проверка до 2.5 с, за да не се показва на абонат, докато тя още тече.
+
 Сървърната част е един Cloudflare Worker, споделен с FridgeChef:
-`fridgechef-ai.stamsrikova.workers.dev`. Приема токена, потвърждава го пред
-Google и **не съхранява нищо**.
+`fridgechef-ai.stamsrikova.workers.dev` (Cloudflare акаунт stamsrikova@gmail.com).
+Приема токена, потвърждава го пред Google, връща статуса и **не съхранява нищо**.
 
 Потвърждаването е задължително — непотвърден абонамент се връща автоматично
 след 3 дни.

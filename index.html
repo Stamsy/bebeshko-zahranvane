@@ -2057,15 +2057,48 @@ const OWNER_CODE = 'stams2026bb';
   }
 })();
 
+// Kept for a few days past expiry so a subscriber who is simply offline, or whose
+// Play check failed, is not demoted to free. A confirmed "not subscribed" answer from
+// Google wipes the keys outright, so this never extends a real cancellation.
+const PRO_GRACE_MS = 3 * 24 * 3600 * 1000;
+
+// Older builds stored only "last seen subscribed at". Carry those users over instead
+// of logging them out on update.
+function migrateLegacyPlayPro() {
+  const legacy = parseInt(localStorage.getItem('bb_pro_ts') || '0');
+  if (!legacy) return;
+  localStorage.removeItem('bb_pro_ts');
+  if (localStorage.getItem('bb_pro_until')) return;
+  localStorage.setItem('bb_pro_until', String(legacy + 48 * 3600 * 1000));
+  localStorage.setItem('bb_pro_renew', '1');
+}
+
+function hasPlayPro() {
+  migrateLegacyPlayPro();
+  const until = parseInt(localStorage.getItem('bb_pro_until') || '0');
+  if (!until) return false;
+  if (Date.now() < until) return true;
+  if (localStorage.getItem('bb_pro_renew') !== '1') return false;
+  return Date.now() - until < PRO_GRACE_MS;
+}
+
+// The Play check runs asynchronously at startup. A gate that could turn a paying
+// subscriber away waits for it — but never longer than a moment, so a stalled Play
+// service cannot freeze a button.
+async function isProAfterCheck() {
+  if (isProUser()) return true;
+  const pending = window._bbBillingReady;
+  if (pending) await Promise.race([pending, new Promise(r => setTimeout(r, 2500))]);
+  return isProUser();
+}
+
 function isProUser() {
   const params = new URLSearchParams(location.search);
   if (params.get('owner') === OWNER_CODE) {
     save('bb_pro', { lifetime: true });
   }
   if (params.get('test') === '1') return true;
-  // Check Play Billing cached verification (valid 48h offline)
-  const ts = parseInt(localStorage.getItem('bb_pro_ts') || '0');
-  if (ts > 0 && Date.now() - ts < 48 * 3600 * 1000) return true;
+  if (hasPlayPro()) return true;
   // Legacy localStorage fallback
   const pro = load('bb_pro', null);
   if (!pro) return false;
@@ -2079,8 +2112,8 @@ function getProExpiry() {
   return pro.expiry ? new Date(pro.expiry) : null;
 }
 
-function tryOpenPro(screen, btn) {
-  if (isProUser()) {
+async function tryOpenPro(screen, btn) {
+  if (await isProAfterCheck()) {
     switchScreen(screen, btn);
     return;
   }
@@ -2129,38 +2162,124 @@ function selectPlan(id) {
 // ── Google Play Billing ─────────────────────────────────────
 let _bbBilling = null;
 const _BB_SKUS = ['pro_6m', 'pro_1y'];
+const BB_API = 'https://fridgechef-ai.stamsrikova.workers.dev';
+const BB_PKG = 'bg.parva.lazhichka.app';
+// How long to trust Play's own "yes" while the real expiry date is still unknown.
+const BB_OPTIMISTIC_MS = 24 * 3600 * 1000;
+
+function setPlayPro(untilMs, plan, autoRenewing) {
+  localStorage.setItem('bb_pro_until', String(untilMs));
+  localStorage.setItem('bb_pro_renew', autoRenewing ? '1' : '0');
+  if (plan) localStorage.setItem('bb_plan', plan);
+  localStorage.removeItem('bb_pro_ts');
+}
+
+// Leaves `bb_pro` alone — that holds the owner/legacy grant, not the Play one.
+function clearPlayPro() {
+  ['bb_pro_until', 'bb_pro_renew', 'bb_pro_ts', 'bb_plan', 'bb_pt'].forEach(k => localStorage.removeItem(k));
+}
+
+function applyStatus(status, fallbackSku) {
+  setPlayPro(Date.parse(status.expiryTime) || (Date.now() + BB_OPTIMISTIC_MS),
+             status.plan || fallbackSku, status.autoRenewing);
+}
+
+// Asks the Worker what Google actually says about this token. Returns null when the
+// answer could not be obtained at all — the caller must read that as "unknown", never
+// as "expired".
+async function verifySubscription(sku, token) {
+  try {
+    const r = await fetch(BB_API + '/subscription-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ purchaseToken: token, subscriptionId: sku, packageName: BB_PKG })
+    });
+    if (!r.ok) return null;
+    const data = await r.json();
+    return typeof data.entitled === 'boolean' ? data : null;
+  } catch (e) { return null; }
+}
+
+async function listActivePurchases() {
+  const purchases = await _bbBilling.listPurchases();
+  return purchases.filter(p => _BB_SKUS.includes(p.itemId));
+}
 
 async function initPlayBilling() {
-  if (!('getDigitalGoodsService' in window)) return;
-  try {
-    _bbBilling = await window.getDigitalGoodsService('https://play.google.com/billing');
-    const purchases = await _bbBilling.listPurchases();
-    const active = purchases.filter(p => _BB_SKUS.includes(p.itemId));
-    if (active.length > 0) {
-      localStorage.setItem('bb_pro_ts', Date.now().toString());
-      localStorage.setItem('bb_plan', active[0].itemId);
-      if (active[0].purchaseToken) localStorage.setItem('bb_pt', active[0].itemId + '|' + active[0].purchaseToken);
-      closePaywall();
-      for (const p of active) {
-        fetch('https://fridgechef-ai.stamsrikova.workers.dev/acknowledge', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ purchaseToken: p.purchaseToken, subscriptionId: p.itemId, packageName: 'bg.parva.lazhichka.app' })
-        }).catch(() => {});
+  const stored = (localStorage.getItem('bb_pt') || '').split('|');
+  let sku = stored[0] || localStorage.getItem('bb_plan') || '';
+  let token = stored[1] || '';
+  let playAnswered = false;
+  let playHasPurchase = false;
+
+  if ('getDigitalGoodsService' in window) {
+    try {
+      _bbBilling = await window.getDigitalGoodsService('https://play.google.com/billing');
+      let active = await listActivePurchases();
+      // An empty list moments after launch can just mean the Play account has not
+      // finished loading, so confirm it once before believing it.
+      if (active.length === 0) {
+        await new Promise(r => setTimeout(r, 800));
+        active = await listActivePurchases();
       }
-    } else {
-      localStorage.removeItem('bb_pro_ts');
-    }
-    updateProUI();
-  } catch (e) {}
+      playAnswered = true;
+      if (active.length > 0) {
+        playHasPurchase = true;
+        sku = active[0].itemId;
+        localStorage.setItem('bb_plan', sku);
+        if (active[0].purchaseToken) {
+          token = active[0].purchaseToken;
+          localStorage.setItem('bb_pt', sku + '|' + token);
+        }
+        // Play itself says the purchase is live, so hold access open for at least a
+        // day; the server call below replaces this with the real expiry date. Bumping
+        // a near or lapsed expiry matters when the worker stays unreachable — without
+        // it the grace window would run out on someone Play still considers a customer.
+        const until = parseInt(localStorage.getItem('bb_pro_until') || '0');
+        if (until < Date.now() + BB_OPTIMISTIC_MS) setPlayPro(Date.now() + BB_OPTIMISTIC_MS, sku, true);
+      }
+    } catch (e) { /* Play unreachable — leave it as "unknown" and fall through. */ }
+  }
+
+  if (token) {
+    const status = await verifySubscription(sku, token);
+    if (status && status.entitled) applyStatus(status, sku);
+    else if (status) clearPlayPro();               // Google said no. The only revoke path.
+    else if (playAnswered && !playHasPurchase) clearPlayPro();
+  } else if (playAnswered && !playHasPurchase) {
+    clearPlayPro();
+  }
+
+  refreshAfterBilling();
+}
+
+// Startup and restore both fill this in, so the gates can wait on the answer.
+function checkBilling() {
+  window._bbBillingReady = initPlayBilling();
+  return window._bbBillingReady;
+}
+
+// The Play check lands after the first render. Bring the UI up to date, and if a
+// paywall is showing a purchase offer to someone who turns out to be subscribed,
+// take them where they were going instead.
+function refreshAfterBilling() {
+  updateProUI();
+  const overlay = document.getElementById('paywallOverlay');
+  const buy = document.getElementById('paywallBuyWrap');
+  if (!isProUser() || !overlay || !overlay.classList.contains('open')) return;
+  if (!buy || buy.style.display === 'none') return;
+  const screen = paywallPendingScreen, btn = paywallPendingBtn;
+  if (screen && btn) { closePaywall(); switchScreen(screen, btn); }
+  else openPaywall();
 }
 
 async function restorePurchases() {
   const btn = document.getElementById('restoreBtn');
   if (btn) { btn.textContent = 'Проверява...'; btn.disabled = true; }
-  await initPlayBilling();
+  await checkBilling();
   if (btn) { btn.textContent = 'Вече имам абонамент'; btn.disabled = false; }
-  if (!isPremium()) showToast('Не е намерен активен абонамент', 'error');
+  // This app has no toast component — alert() is what purchasePro uses too.
+  if (!hasPlayPro()) alert('Не е намерен активен абонамент.');
 }
 
 async function purchasePro() {
@@ -2180,14 +2299,21 @@ async function purchasePro() {
     if (!await req.canMakePayment()) throw new Error('unavailable');
     const resp = await req.show();
     await resp.complete('success');
-    localStorage.setItem('bb_pro_ts', Date.now().toString());
-    localStorage.setItem('bb_plan', sku);
-    if (resp.details.token) localStorage.setItem('bb_pt', sku + '|' + resp.details.token);
-    fetch('https://fridgechef-ai.stamsrikova.workers.dev/acknowledge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ purchaseToken: resp.details.token, subscriptionId: sku, packageName: 'bg.parva.lazhichka.app' })
-    }).catch(() => {});
+    const token = resp.details.token;
+    setPlayPro(Date.now() + BB_OPTIMISTIC_MS, sku, true);
+    if (token) {
+      localStorage.setItem('bb_pt', sku + '|' + token);
+      fetch(BB_API + '/acknowledge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ purchaseToken: token, subscriptionId: sku, packageName: BB_PKG })
+      }).catch(() => {});
+      // Swap the optimistic day for the date Google actually holds.
+      verifySubscription(sku, token).then(status => {
+        if (status && status.entitled) applyStatus(status, sku);
+        updateProUI();
+      });
+    }
     closePaywall();
     updateProUI();
     if (paywallPendingScreen && paywallPendingBtn) {
@@ -2220,8 +2346,8 @@ function updateProUI() {
   if (refBlur) refBlur.querySelector('div').style.filter = isPro ? 'none' : 'blur(3px)';
 
   // Ограничение на бебета
-  document.getElementById('appHeader').querySelector('.header-add').onclick = () => {
-    if (!isPro && babies.length >= 1) {
+  document.getElementById('appHeader').querySelector('.header-add').onclick = async () => {
+    if (babies.length >= 1 && !(await isProAfterCheck())) {
       openPaywall();
     } else {
       openAddBaby();
@@ -2256,7 +2382,7 @@ function init() {
 
 init();
 updateManageSubBtn();
-initPlayBilling();
+checkBilling();
 </script>
 
 <!-- PWA Service Worker -->
