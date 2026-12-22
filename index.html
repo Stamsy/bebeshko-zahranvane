@@ -453,6 +453,18 @@
           </div>
         </div>
 
+        <div class="ref-card">
+          <div class="ref-card-header"><span>🔔</span> Напомняне <span class="pro-badge" id="remindProBadge">PRO</span></div>
+          <div class="ref-card-body" style="display:block;">
+            <div style="font-size:0.85rem; margin-bottom:10px;">Едно известие на ден за храната, която въвеждаш в момента.</div>
+            <div style="display:flex; gap:10px;">
+              <select id="remindTime" onchange="changeReminderTime()" aria-label="Час" style="flex:1; padding:10px; border:1px solid #e5e7eb; border-radius:12px; font-size:0.95rem; background:white;"></select>
+              <button id="remindBtn" onclick="toggleReminder()" style="flex:1; background:var(--primary); color:white; border:none; border-radius:12px; padding:10px; font-size:0.9rem; font-weight:700; cursor:pointer;">Включи</button>
+            </div>
+            <div id="remindStatus" role="status" style="font-size:0.8rem; color:var(--text-muted); margin-top:8px;"></div>
+          </div>
+        </div>
+
         <div style="text-align:center; margin:18px 0 4px;">
           <a href="/privacy-policy.html" target="_blank" rel="noopener" style="color:var(--text-muted); font-size:0.78rem; text-decoration:underline;">Декларация за поверителност</a>
         </div>
@@ -492,9 +504,9 @@
     </div>
     <div class="paywall-features">
       <div class="paywall-feat">📖 Дневник с реакции</div>
-      <div class="paywall-feat">⏱ Таймер за въвеждане</div>
       <div class="paywall-feat">📏 Порции и съвети</div>
-      <div class="paywall-feat">🔔 Push напомняния</div>
+      <div class="paywall-feat">🔔 Напомняне всеки ден</div>
+      <div class="paywall-feat">👶 Повече от едно бебе</div>
     </div>
     <div class="paywall-plans">
       <div class="plan-card" id="plan6m" onclick="selectPlan('6m')">
@@ -1120,7 +1132,7 @@ function saveFoods(f) { save(SK.foods(activeBabyId), f); }
 function getDiary() { return load(SK.diary(activeBabyId), []); }
 function saveDiary(d) { save(SK.diary(activeBabyId), d); }
 function getIntros() { return load(SK.introductions(activeBabyId), []); }
-function saveIntros(i) { save(SK.introductions(activeBabyId), i); }
+function saveIntros(i) { save(SK.introductions(activeBabyId), i); saveReminderState(); }
 
 function getBabyAgeMonths(baby) {
   if (!baby || !baby.birthDate) return 0;
@@ -2097,7 +2109,6 @@ function isProUser() {
   if (params.get('owner') === OWNER_CODE) {
     save('bb_pro', { lifetime: true });
   }
-  if (params.get('test') === '1') return true;
   if (hasPlayPro()) return true;
   // Legacy localStorage fallback
   const pro = load('bb_pro', null);
@@ -2327,10 +2338,94 @@ async function purchasePro() {
 }
 // ────────────────────────────────────────────────────────────
 
+// Daily reminder. The server gets the push address, hour and time zone; the foods stay
+// in a local cache that sw.js reads when the push arrives.
+const REMIND_API = 'https://fridgechef-ai.stamsrikova.workers.dev/reminder';
+const VAPID_PUBLIC_KEY = 'BEyCtEU_ikE0ROo4LI8ZrhwlueJMWRhmcXZ5nTtO7igYRpX5XJseqexkRNqh99xDwhB37ARDO1R3b7DX2N7A6K4';
+
+async function saveReminderState() {
+  if (!('caches' in window)) return;
+  const state = babies.flatMap(b => load(SK.introductions(b.id), [])
+    .filter(i => i.status === 'active')
+    .map(i => ({
+      baby: babies.length > 1 ? b.name : '',
+      food: (FOODS.find(f => f.id === i.foodId) || { name: 'Нова храна' }).name,
+      startDate: i.startDate, introDays: i.introDays
+    })));
+  const cache = await caches.open('parva-reminder');
+  await cache.put('/reminder-state', new Response(JSON.stringify(state)));
+}
+
+async function postReminder(body) {
+  const r = await fetch(REMIND_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('reminder ' + r.status);
+}
+
+async function turnReminderOn(time) {
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription()
+    || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: VAPID_PUBLIC_KEY });
+  await saveReminderState();
+  await postReminder({ endpoint: sub.endpoint, time, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  localStorage.setItem('bb_remind', time);
+}
+
+async function turnReminderOff() {
+  localStorage.removeItem('bb_remind');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (!sub) return;
+  // If the server cannot be reached, the dead address is dropped at the next send.
+  await postReminder({ endpoint: sub.endpoint, off: true }).catch(() => {});
+  await sub.unsubscribe();
+}
+
+function renderReminder(message) {
+  const on = localStorage.getItem('bb_remind');
+  const select = document.getElementById('remindTime');
+  if (!select.options.length) {
+    for (let h = 7; h <= 22; h++) for (const m of ['00', '30']) select.add(new Option(`${String(h).padStart(2, '0')}:${m}`));
+    select.value = on || '19:00';
+  }
+  document.getElementById('remindBtn').textContent = on ? 'Изключи' : 'Включи';
+  document.getElementById('remindStatus').textContent = message || (on ? `Включено, всеки ден в ${on} ч.` : 'Изключено');
+}
+
+async function runReminder(action) {
+  const btn = document.getElementById('remindBtn');
+  btn.disabled = true;
+  let message = '';
+  try { await action(); }
+  catch { message = 'Не се получи. Провери интернета и опитай пак.'; }
+  btn.disabled = false;
+  renderReminder(message);
+}
+
+async function toggleReminder() {
+  if (localStorage.getItem('bb_remind')) return runReminder(turnReminderOff);
+  if (!(await isProAfterCheck())) return openPaywall();
+  if (!('PushManager' in window)) return renderReminder('Този браузър не поддържа известия.');
+  if (await Notification.requestPermission() !== 'granted') return renderReminder('Известията са забранени. Разреши ги от настройките на телефона.');
+  return runReminder(() => turnReminderOn(document.getElementById('remindTime').value));
+}
+
+function changeReminderTime() {
+  if (localStorage.getItem('bb_remind')) return runReminder(() => turnReminderOn(document.getElementById('remindTime').value));
+}
+
+// On every start: renew the reminder, or stop it when Pro has ended.
+async function refreshReminder() {
+  renderReminder();
+  const time = localStorage.getItem('bb_remind');
+  if (!time) return;
+  if (!(await isProAfterCheck())) return runReminder(turnReminderOff);
+  if (Notification.permission === 'granted') await turnReminderOn(time).catch(() => {});
+}
+
 function updateProUI() {
   const isPro = isProUser();
   // Скрий PRO badge ако е платен
-  ['diaryProBadge','refProBadge'].forEach(id => {
+  ['diaryProBadge','refProBadge','remindProBadge'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isPro ? 'none' : 'inline';
   });
@@ -2389,6 +2484,7 @@ checkBilling();
 <script>
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
+  window.addEventListener('load', refreshReminder);
 }
 </script>
 

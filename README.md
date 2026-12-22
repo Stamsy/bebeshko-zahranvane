@@ -40,6 +40,7 @@ https://zahranvanebg2026.web.app
 | `bb_onboarding_done` | Минат ли е началният екран |
 | `bb_pro_until` | Реалната дата на изтичане на абонамента от Google (ms) |
 | `bb_pro_renew` | `1`, ако планът се подновява автоматично |
+| `bb_remind` | Часът на напомнянето; липсва, ако е изключено |
 | `bb_plan` | `pro_6m` или `pro_1y` |
 | `bb_pt` | `sku|purchaseToken` |
 | `bb_pro` | Owner/legacy достъп (`lifetime` или `expiry`), отделно от Play |
